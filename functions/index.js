@@ -354,6 +354,9 @@ exports.rsvpMailRetry = onSchedule(
 const DARY_STATE_REF = () => getDb().collection("svatba-dary").doc("state");
 const FIO_ALERT_SUBJECT = "Svatba – Fio token nefunguje";
 const FIO_ALERT_COOLDOWN_MS = 24 * 60 * 60 * 1000;
+// Fio answers 500 now and then and recovers by the next run, so only alert
+// once the errors have lasted this long without a single successful sync.
+const FIO_ALERT_AFTER_MS = 6 * 60 * 60 * 1000;
 
 // Recomputes svatba-dary/state's totals from the current tx + cash
 // collections and merges them (plus any extra fields, e.g. tokenOk/
@@ -375,18 +378,23 @@ async function recomputeDaryState(database, extra) {
   return totals;
 }
 
-// Emails Daniel that the Fio token looks broken, at most once per 24h
-// (tracked by state.lastAlertAt), reusing the same sendEmail()/transport as
-// the RSVP flow.
+// Emails Daniel that the Fio token looks broken, but only after the errors
+// have lasted FIO_ALERT_AFTER_MS (state.failingSince, cleared by a successful
+// sync) and at most once per 24h (state.lastAlertAt). Reuses the same
+// sendEmail()/transport as the RSVP flow.
 async function maybeAlertFioTokenBroken(message) {
   const stateRef = DARY_STATE_REF();
   const snap = await stateRef.get();
-  const lastAlertAt = snap.exists ? snap.data().lastAlertAt : null;
-  const lastAlertMs =
-    lastAlertAt && typeof lastAlertAt.toMillis === "function"
-      ? lastAlertAt.toMillis()
-      : 0;
-  if (Date.now() - lastAlertMs < FIO_ALERT_COOLDOWN_MS) return;
+  const data = snap.exists ? snap.data() : {};
+  const millis = (ts) => (ts && typeof ts.toMillis === "function" ? ts.toMillis() : 0);
+
+  const failingSinceMs = millis(data.failingSince);
+  if (!failingSinceMs) {
+    await stateRef.set({ failingSince: FieldValue.serverTimestamp() }, { merge: true });
+    return;
+  }
+  if (Date.now() - failingSinceMs < FIO_ALERT_AFTER_MS) return;
+  if (Date.now() - millis(data.lastAlertAt) < FIO_ALERT_COOLDOWN_MS) return;
 
   try {
     await sendEmail({
@@ -401,7 +409,7 @@ async function maybeAlertFioTokenBroken(message) {
           "",
           "  firebase functions:secrets:set FIO_TOKEN",
           "",
-          "a poté znovu nasaďte funkce (firebase deploy --only functions).",
+          "a poté funkce znovu nasaďte (GitHub Actions, workflow deploy.yml, \"deploy everything\").",
         ].join("\n"),
       },
     });
@@ -473,7 +481,7 @@ async function runDarySync() {
       { merge: true }
     );
     await maybeAlertFioTokenBroken(
-      `Fio banka vrátila HTTP ${response.status} při stahování pohybů na svatební účet.`
+      `Fio banka už přes 6 hodin vrací chybu (naposledy HTTP ${response.status}) při stahování pohybů na svatební účet.`
     );
     return;
   }
@@ -533,6 +541,7 @@ async function runDarySync() {
   await recomputeDaryState(database, {
     tokenOk: true,
     lastError: FieldValue.delete(),
+    failingSince: FieldValue.delete(),
     lastSyncAt: FieldValue.serverTimestamp(),
   });
 }
