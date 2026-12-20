@@ -31,16 +31,6 @@
         "source": "/blogpost/**",
         "destination": "/projects/",
         "type": 301
-      },
-      {
-        "source": "/preverenges/en",
-        "destination": "/preverenges/",
-        "type": 301
-      },
-      {
-        "source": "/preverenges/fr",
-        "destination": "/preverenges/?lang=fr",
-        "type": 301
       }
     ],
     "headers": [
