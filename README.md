@@ -5,7 +5,7 @@ The source code for my personal web site. Plain HTML, CSS and a pinch of JavaScr
 ## Layout
 
 - `site/` is the whole website, deployed as-is to Firebase Hosting.
-  - `index.html` is the prism menu; every other page is a folder with its own `index.html` (`about/`, `projects/`, `games/`, `contact/`, `camino/`, `octomancer/`, `preverenges/`, `svatba/`).
+  - `index.html` is the prism menu; every other page is a folder with its own `index.html` (`about/`, `projects/`, `games/`, `contact/`, `camino/`, `octomancer/`, `svatba/`).
   - `css/site.css` holds the shared styles, `js/site.js` the starfield and the prism animation.
   - `img/` holds the images, all WebP and sized for the web.
 - `firebase.json` configures hosting (including redirects from the old Vue-era URLs) and the Cloud Functions source/runtime.
